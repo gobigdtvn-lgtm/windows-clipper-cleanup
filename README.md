@@ -1,5 +1,10 @@
 # windows-clipper-cleanup
 
+![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?logo=powershell&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-11-0078D6?logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Agent Skill](https://img.shields.io/badge/agent%20skill-SKILL.md-blue)
+
 An agent skill + PowerShell toolkit that detects and removes a Windows
 clipboard Bitcoin-address hijacker (the "clipper" class that ships with
 KMSAuto / Defender Control bundles) and its locked Microsoft Defender
@@ -59,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-clean.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install-postboot-check.ps1 -Elevate
 ```
 
-`SKILL.md` is the agent-skill version (frontmatter `name` / `description`) with
+[SKILL.md](SKILL.md) is the agent-skill version (frontmatter `name` / `description`) with
 the full decision path, including the WinRE offline-hive fallback and what to
 do if the hijack returns after a reboot.
 
@@ -75,13 +80,13 @@ Notes:
 
 | File | What it does |
 |---|---|
-| `SKILL.md` | Agent skill: detection, removal, verification, escalation |
-| `scripts/detect-clipper.ps1` | Clipboard canary, no-arg rundll32 finder, exclusion reader (both hives) |
-| `scripts/remove-clipper.ps1` | Elevates, kills the suspicious process, deletes policy-hive exclusions + Notification_Suppress, tries Remove-MpPreference, logs everything |
-| `scripts/verify-clean.ps1` | PASS/FAIL checklist: clipboard, process, exclusions, Tamper Protection, real-time protection |
-| `scripts/postboot-check.ps1` | Logs clipboard + process + protection state after logon |
-| `scripts/install-postboot-check.ps1` | Registers the one-time logon task (`ClipperCleanupPostBootCheck`) |
-| `docs/INDICATORS.md` | Observed process/clipboard/exclusion indicators |
+| [`SKILL.md`](SKILL.md) | Agent skill: detection, removal, verification, escalation |
+| [`scripts/detect-clipper.ps1`](scripts/detect-clipper.ps1) | Clipboard canary, no-arg rundll32 finder, exclusion reader (both hives) |
+| [`scripts/remove-clipper.ps1`](scripts/remove-clipper.ps1) | Elevates, kills the suspicious process, deletes policy-hive exclusions + Notification_Suppress, tries Remove-MpPreference, logs everything |
+| [`scripts/verify-clean.ps1`](scripts/verify-clean.ps1) | PASS/FAIL checklist: clipboard, process, exclusions, Tamper Protection, real-time protection |
+| [`scripts/postboot-check.ps1`](scripts/postboot-check.ps1) | Logs clipboard + process + protection state after logon |
+| [`scripts/install-postboot-check.ps1`](scripts/install-postboot-check.ps1) | Registers the one-time logon task (`ClipperCleanupPostBootCheck`) |
+| [`docs/INDICATORS.md`](docs/INDICATORS.md) | Observed process/clipboard/exclusion indicators |
 
 ## Scope and honesty
 
@@ -101,4 +106,11 @@ Notes:
 
 ## License
 
-MIT - see `LICENSE`.
+MIT - see [`LICENSE`](LICENSE).
+
+## Related
+
+Related paid tool from the same author: [SealKey](https://github.com/gobigdtvn-lgtm/sealkey-core),
+a Windows DPAPI secret vault (public source demo; packaged build $3 at
+[Gumroad](https://leftclawplanner.gumroad.com/l/sealkey)). This repository
+stays free and MIT licensed regardless.
