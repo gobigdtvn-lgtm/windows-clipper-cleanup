@@ -23,6 +23,25 @@ Free. MIT licensed. Copy it, fork it, improve it.
   elevated admin even with Tamper Protection on - the local
   `HKLM\SOFTWARE\Microsoft\Windows Defender\...` key is not.
 
+## Observed outcome (source incident; not a controlled test)
+
+- While the policy exclusions were live, killing the no-arg rundll32 only
+  bought minutes (it respawned under another parent) and a reboot brought the
+  hijack back at logon.
+- After the policy-hive exclusions (`cttune.exe`, `svchost.exe`) and
+  `Notification_Suppress` were deleted with an elevated admin, the hijacker did
+  not respawn (3 h quiet), and a reboot + 5 h 20 min later the clipboard was
+  still clean, no no-arg rundll32 had returned, exclusions stayed empty, and
+  Sysmon showed only legitimate rundll32 launches. The deletion coincided with
+  the hijacker stopping; the incident does not prove it was the cause.
+- That reboot also installed a Windows feature update (25H2, build 26200). The
+  upgrade was not the fix: the runtime respawn had already stopped 3 h before
+  it (whether it would also have removed the logon path is unknown; do not
+  assume an upgrade replaces cleanup).
+- The loader was never identified; the passing verify + reboot test is the
+  evidence, not a named file. 5 h 20 min is a short window: re-check at the
+  next logon, 24 h and 72 h.
+
 ## Quick start
 
 ```powershell
@@ -67,16 +86,18 @@ Notes:
 ## Scope and honesty
 
 - These scripts remove the running clipper process and its Defender
-  exclusions. They do **not** identify or remove an unknown in-memory loader.
+  exclusions. They do **not** identify or remove the unknown loader (it
+  survived reboots, so something persistent relaunches it).
 - If the clipboard is hijacked again after a clean reboot, the loader is still
   alive. Escalate: Defender Offline Scan (`Start-MpWDOScan`), then reinstall
   Windows. Export secrets and wallet seed phrases first: DPAPI-encrypted vaults
   do not survive a reinstall.
-- Tested on Windows 11 build 22631 (PowerShell 5.1). Use at your own risk; read
-  the scripts before running them.
+- Removal tested on Windows 11 build 22631; detection and verification were
+  also run on 26200 (25H2). PowerShell 5.1. Use at your own risk; read the
+  scripts before running them.
 - Not affiliated with Microsoft, AMD, or any antivirus vendor.
-- Reviewed with Claude Opus 5.5; its review (and the edits applied from it) is
-  logged in the author's incident notes.
+- Pre-publication review pass ran through the author's `claude_worker`
+  (Claude Opus 5.5); notes kept in the author's incident records.
 
 ## License
 

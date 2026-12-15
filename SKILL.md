@@ -1,6 +1,6 @@
 ---
 name: windows-clipper-cleanup
-description: Detect, remove, and verify removal of a Windows clipboard Bitcoin-address hijacker (KMSAuto / Defender Control bundles) and its Microsoft Defender exclusions, including policy-hive exclusions that Remove-MpPreference does not clear. Use when a pasted Bitcoin address differs from the copied one (often same first ~6 characters), a no-argument SysWOW64 rundll32.exe runs under ctfmon.exe or AMDRSServ.exe, or Defender exclusions fail to delete with "Requested registry access is not allowed". Not a general malware remover.
+description: Detect, remove, and verify removal of a Windows clipboard Bitcoin-address hijacker (KMSAuto / Defender Control bundles) and its Microsoft Defender exclusions, including policy-hive exclusions that Remove-MpPreference does not clear. Use when a pasted Bitcoin address differs from the copied one (often same first ~6 characters), a no-argument SysWOW64 rundll32.exe runs under ctfmon.exe, AMDRSServ.exe or cmd.exe /C AMDRSServ.exe, or Defender exclusions fail to delete with "Requested registry access is not allowed". Not a general malware remover.
 ---
 
 # Windows clipboard hijacker cleanup
@@ -16,6 +16,30 @@ things:
 
 Scripts are PowerShell 5.1+ and live in `scripts/`. Read the whole file before
 running anything.
+
+## Observed outcome (source incident; not a controlled test)
+
+On the machine this skill came from (Windows 11 build 22631):
+
+- While the policy-hive exclusions were in place, killing the no-argument
+  rundll32 only bought minutes (it respawned under another parent), and a
+  reboot brought the hijack back at logon.
+- After deleting the policy-hive exclusion values (`cttune.exe`, `svchost.exe`)
+  and `Notification_Suppress` with the elevated admin account, the hijacker
+  did not respawn again (3 hours quiet before the next reboot). A reboot
+  followed by 5 hours 20 minutes produced no clipboard change, no no-argument
+  rundll32, empty exclusions, and only legitimate rundll32 launches in Sysmon.
+- The deletion coincided with the hijacker stopping; this incident does not
+  prove it was the cause, and the loader itself was never identified. The
+  evidence that matters is the passing verification plus the reboot test, not
+  a named file.
+- That reboot also installed a Windows feature update (25H2, build 26200). The
+  upgrade was not the fix: the runtime respawn had already stopped 3 hours
+  before it. Whether the upgrade would also have removed the logon relaunch
+  path cannot be determined from this incident; do not assume an upgrade
+  replaces the cleanup.
+- 5 h 20 min is a short observation window. Re-check after the next logon, at
+  24 h, and at 72 h (`verify-clean.ps1` + `detect-clipper.ps1`, elevated).
 
 ## What this malware does
 
@@ -36,10 +60,10 @@ running anything.
   parent. After a reboot it often comes back at logon.
 - In the observed incident no persistence was found in any common autorun
   location (Autoruns, Run keys, scheduled tasks, services and WMI consumers
-  were all clean). It still came back at logon after a reboot, so something on
-  disk relaunches it in a less-visible way (for example a text-service/COM
-  registration loaded by ctfmon, or a modified AMD task). Absence in Autoruns
-  is not proof of absence.
+  were all clean). It still came back at logon after a reboot, so something
+  persistent - not a common autorun - relaunches it in a less-visible way (for
+  example a text-service/COM registration loaded by ctfmon, or a modified AMD
+  task). Absence in Autoruns is not proof of absence.
 
 ## Key facts that make this removable
 
@@ -63,6 +87,19 @@ can vary by build and management state.
   it respawns, note the parent shown by the detection script and kill the pair.
   (In the incident `AMDRSServ.exe` and `cmd.exe` were parents; verify any
   parent binary's signature before blaming it.)
+
+## What did not work (source incident)
+
+- Killing the no-argument `rundll32.exe`: it respawned within minutes under
+  another parent (successive parents across respawns: `ctfmon.exe`, then
+  `AMDRSServ.exe`, then `ctfmon.exe`).
+- Killing the rundll32 together with its parent: the hijack still returned.
+- A plain reboot: the hijack came back at logon while the policy exclusions
+  were still in place.
+- `Remove-MpPreference -ExclusionProcess ...`: reported success, policy
+  exclusions stayed in force.
+- Autoruns and the other persistence sweeps being clean: not proof of clean.
+  No rogue autorun was ever found; the loader was never identified.
 
 ## Step 1 - Detect (no admin required)
 
@@ -104,12 +141,12 @@ What it does, in order:
 
 1. Logs the before-state to `%ProgramData%\clipper-cleanup\cleanup-<time>.log`.
 2. Stops any no-argument `SysWOW64 rundll32.exe`. With `-KillParents` it also
-   stops the parent (`ctfmon.exe` restarts by itself; `AMDRSServ.exe` is
-   restarted by its normal AMD task).
+   stops the parent (`ctfmon.exe` restarts by itself; `AMDRSServ.exe` restarts
+   via `RSServCmd.exe` at the next logon, so it may not restart right away).
 3. Deletes the known-bad policy exclusion values (`cttune.exe`, `svchost.exe`
    by default; add more with `-KnownBadProcesses` or use
-   `-RemoveAllPolicyProcessExclusions` to clear every policy process
-   exclusion) and removes `Notification_Suppress`.
+   `-RemoveAllPolicyExclusions` to clear every policy exclusion) and removes
+   `Notification_Suppress`.
 4. Tries `Remove-MpPreference` for the same names in the local preferences.
 5. Re-reads both hives and prints what is left.
 
@@ -133,6 +170,13 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-clean.ps1
 Prints a PASS/FAIL checklist: clipboard clean, no no-argument rundll32,
 Defender exclusions empty in both hives, Tamper Protection on, real-time
 protection on. Exit code `0` = all pass.
+
+Make sure Tamper Protection is ON before verifying (Windows Security > Virus &
+threat protection > Manage settings); the scripts do not turn it on.
+
+Optional but useful: install Sysmon before the reboot test
+(`sysmon64.exe -accepteula -i`). Its Event ID 1 log records the parent of any
+new rundll32 launch if the hijack comes back.
 
 Then run a Defender full scan while protection is restored (elevated, 15-60
 minutes):
@@ -158,8 +202,26 @@ later - the hijacker can respawn within minutes, so a check 25 seconds after
 logon may be too early.
 
 If `postboot.log` says clipboard CLEAN, there is no no-argument rundll32, and
-the exclusions are still empty, the hijack did not return at logon. Keep
-watching for a few days.
+the exclusions are still empty, it had not returned at the 25 s check. Confirm
+with the ~10-minute re-check and the 24 h / 72 h re-checks before concluding.
+
+Two observed gotchas from the source incident:
+
+- A clipboard test that errors with `Requested Clipboard operation did not
+  succeed` right after logon is inconclusive (the desktop is still starting).
+  Re-run `detect-clipper.ps1`; the source incident's task hit this at 25 s
+  after logon and a manual re-test minutes later was CLEAN.
+- Legitimate `rundll32.exe` launches observed here all carried arguments (for
+  example
+  `...rundll32.exe C:\Windows\system32\AppXDeploymentExtensions.OneCore.dll,ShellRefresh`
+  or `...rundll32.exe streamci,StreamingDeviceSetup ...`). Only the no-argument
+  `SysWOW64` one is the hijacker.
+- `ctfmon.exe` launched with `/QuitInfo:...` by
+  `svchost -s TextInputManagementService` was observed on build 26200 and
+  appears normal. This ctfmon is normal, but a no-argument SysWOW64 rundll32
+  child of it is still the indicator.
+- `AMDRSServ.exe` started by `RSServCmd.exe` -> `cmd /C AMDRSServ.exe` is the
+  normal AMD chain.
 
 ## Step 4 - Rotate what the clipboard exposed
 
